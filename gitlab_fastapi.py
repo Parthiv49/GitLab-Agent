@@ -11,7 +11,7 @@ Run:
     uvicorn gitlab_fastapi:app --host 0.0.0.0 --port 8000 --reload
 
 Env vars:
-    GITLAB_URL    = http://192.168.2.42
+    GITLAB_URL    = http://192.168.X.X
     GITLAB_TOKEN  = glpat-...
     OLLAMA_URL    = http://localhost:11434
     OLLAMA_MODEL  = llama3.1:8b
@@ -367,7 +367,7 @@ def apply_smart_defaults(tool_name: str, params: Dict[str, Any]) -> Dict[str, An
     return result
 
 # ── Config ────────────────────────────────────────────────────────────────────
-GITLAB_URL   = os.getenv("GITLAB_URL",   "http://192.168.2.42")
+GITLAB_URL   = os.getenv("GITLAB_URL",   "http://192.168.X.X")
 GITLAB_TOKEN = os.getenv("GITLAB_TOKEN", "")  # set via $env:GITLAB_TOKEN
 OLLAMA_URL   = os.getenv(   "OLLAMA_URL",   "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
