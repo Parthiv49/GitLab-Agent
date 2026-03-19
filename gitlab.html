@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>GitLab Agent</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#0f1117;color:#d1d5db;font-family:'Inter',sans-serif}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:#2a2d3a;border-radius:4px}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+@keyframes pulse{0%,100%{opacity:.7}50%{opacity:1}}
+
+#app{height:100vh;display:flex;flex-direction:column}
+
+/* ── Header ── */
+#hdr{height:52px;background:#13151f;border-bottom:1px solid #1e2130;display:flex;align-items:center;padding:0 16px;gap:10px;flex-shrink:0}
+.gl-logo{display:flex;align-items:center;gap:8px}
+.gl-logo svg{width:22px;height:22px}
+#hdr-title{font-weight:600;font-size:15px;color:#f0f2f8}
+#hdr-badge{font-size:10px;padding:2px 7px;border-radius:20px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.25);color:#4ade80;font-family:'JetBrains Mono',monospace;letter-spacing:.03em}
+#hdr-model{margin-left:auto;font-size:11px;font-family:'JetBrains Mono',monospace;color:#3d4460;padding:3px 9px;background:#0d0f18;border:1px solid #1a1d2e;border-radius:6px}
+
+/* ── Messages ── */
+#msgs{flex:1;overflow-y:auto;padding:20px 0;display:flex;flex-direction:column;gap:4px}
+.msg-row{display:flex;gap:10px;padding:4px 16px;animation:fadeUp .2s ease}
+.msg-row.user{flex-direction:row-reverse}
+.avatar{width:28px;height:28px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;margin-top:2px}
+.avatar.bot{background:#13151f;border:1px solid #1e2130;color:#6b7280}
+.avatar.user{background:linear-gradient(135deg,#e8612c,#c94a1e);color:#fff;font-weight:600}
+.msg-inner{max-width:75%;min-width:0;display:flex;flex-direction:column;gap:4px}
+.msg-row.user .msg-inner{align-items:flex-end}
+.badge-row{display:flex;gap:6px;align-items:center}
+.mode-badge{font-size:10px;padding:1px 7px;border-radius:10px;font-family:'JetBrains Mono',monospace;font-weight:500;display:inline-flex;align-items:center;gap:4px}
+.badge-llm{background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.25);color:#818cf8}
+.badge-tool{background:rgba(232,97,44,.1);border:1px solid rgba(232,97,44,.25);color:#e8612c}
+.badge-hitl{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.25);color:#4ade80}
+.badge-stop{background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.25);color:#f87171}
+.bubble{padding:10px 14px;font-size:14px;line-height:1.65;color:#d1d5db;word-break:break-word}
+.bubble.bot{background:#13151f;border:1px solid #1e2130;border-radius:4px 14px 14px 14px}
+.bubble.user{background:rgba(232,97,44,.12);border:1px solid rgba(232,97,44,.2);border-radius:14px 4px 14px 14px}
+.bubble code{background:#0d0f18;color:#e8612c;padding:1px 5px;border-radius:3px;font-family:'JetBrains Mono',monospace;font-size:12px}
+.bubble strong{color:#f0f2f8;font-weight:500}
+.bubble pre{background:#0d0f18;border:1px solid #1a1d2e;border-radius:6px;padding:10px 12px;overflow-x:auto;font-family:'JetBrains Mono',monospace;font-size:12px;color:#9ca3af;margin:6px 0;white-space:pre-wrap;word-break:break-all}
+.cursor{display:inline-block;animation:blink .6s step-end infinite;color:#e8612c;font-weight:700;margin-left:1px}
+
+/* Tool result card */
+.tool-card{background:#0d0f18;border:1px solid #1a1d2e;border-radius:8px;padding:9px 12px;margin-top:5px;font-size:12px;font-family:'JetBrains Mono',monospace;color:#6b7280}
+.tool-card-hdr{display:flex;align-items:center;justify-content:between;gap:6px;margin-bottom:6px;color:#4b5568}
+.tool-name{color:#e8612c;font-weight:500}
+.tool-status-ok{color:#4ade80}
+.tool-status-err{color:#f87171}
+.tool-result{color:#8892a4;line-height:1.5;max-height:200px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}
+
+/* ── Input ── */
+#input-area{padding:12px 16px 16px;flex-shrink:0}
+#input-wrap{background:#13151f;border:1px solid #1e2130;border-radius:14px;display:flex;gap:8px;align-items:flex-end;padding:10px 12px;transition:border-color .15s}
+#input-wrap:focus-within{border-color:rgba(232,97,44,.5);box-shadow:0 0 0 2px rgba(232,97,44,.08)}
+#msg-input{flex:1;background:transparent;border:none;outline:none;color:#d1d5db;font-family:'Inter',sans-serif;font-size:14px;line-height:1.6;resize:none;max-height:120px;overflow-y:auto}
+#msg-input::placeholder{color:#2e3348}
+#send-btn{width:32px;height:32px;border-radius:8px;background:#e8612c;border:none;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .15s}
+#send-btn:hover:not(:disabled){background:#d0521f;transform:translateY(-1px)}
+#send-btn.stop-mode{background:#b91c1c}
+#send-btn.stop-mode:hover{background:#991b1b;transform:none}
+#send-btn:disabled{opacity:.3;cursor:not-allowed}
+#hint{text-align:center;margin-top:6px;font-size:11px;color:#1e2436}
+
+/* ── Status bar ── */
+#statusbar{background:#0c0e18;border-top:1px solid #151826;padding:4px 16px;display:flex;align-items:center;gap:12px;font-size:10px;color:#2a3048;flex-shrink:0}
+.dot{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:4px}
+.dot.green{background:#22c55e;box-shadow:0 0 5px rgba(34,197,94,.5)}
+.dot.red{background:#ef4444}
+.dot.amber{background:#f59e0b;animation:pulse 1.2s infinite}
+#msg-count{flex:1;text-align:right}
+
+/* ── Modal ── */
+#modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);backdrop-filter:blur(10px);z-index:999;align-items:center;justify-content:center;padding:16px}
+#modal-overlay.open{display:flex}
+#modal-box{background:#13151f;border-radius:14px;padding:24px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#select-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);backdrop-filter:blur(10px);z-index:1000;align-items:center;justify-content:center;padding:16px}
+#select-overlay.open{display:flex}
+#select-box{background:#13151f;border-radius:14px;padding:24px;max-width:520px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#select-options{display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto;margin:14px 0 16px}
+.select-option{width:100%;text-align:left;background:#0d0f18;border:1px solid #1e2130;border-radius:10px;color:#d1d5db;padding:11px 12px;cursor:pointer;transition:all .12s;font-family:'Inter',sans-serif}
+.select-option:hover{border-color:rgba(232,97,44,.45);background:rgba(232,97,44,.08)}
+.select-option small{display:block;color:#6b7280;font-size:11px;margin-top:3px;font-family:'JetBrains Mono',monospace}
+
+/* ── Typing indicator ── */
+.typing-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#e8612c;margin:0 2px;animation:blink 1s infinite}
+.typing-dot:nth-child(2){animation-delay:.2s}
+.typing-dot:nth-child(3){animation-delay:.4s}
+
+/* ── Quick pills ── */
+#quickstart{padding:0 16px 12px;display:flex;flex-wrap:wrap;gap:6px}
+.pill{padding:5px 12px;border:1px solid #1e2130;border-radius:20px;background:#13151f;color:#4b5568;font-size:12px;cursor:pointer;transition:all .12s}
+.pill:hover{border-color:rgba(232,97,44,.4);color:#e8612c;background:rgba(232,97,44,.06)}
+</style>
+</head>
+<body>
+<!-- ── Token Gate ──────────────────────────────────────────────────────── -->
+<div id="token-gate" style="display:flex;height:100vh;align-items:center;justify-content:center;background:#0f1117">
+  <div style="background:#13151f;border:1px solid #1e2130;border-radius:16px;padding:36px 32px;max-width:400px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.5)">
+    <div style="text-align:center;margin-bottom:28px">
+      <svg viewBox="0 0 380 380" fill="none" width="44" height="44" style="display:block;margin:0 auto 14px">
+        <path d="M190 347l57-176H133L190 347z" fill="#E24329"/>
+        <path d="M190 347l-57-176H49L190 347z" fill="#FC6D26"/>
+        <path d="M49 171l-22 69a15 15 0 005 17L190 347 49 171z" fill="#FCA326"/>
+        <path d="M49 171h84L98 59a8 8 0 00-15 0L49 171z" fill="#E24329"/>
+        <path d="M190 347l57-176h84L190 347z" fill="#FC6D26"/>
+        <path d="M331 171l22 69a15 15 0 01-5 17L190 347l141-176z" fill="#FCA326"/>
+        <path d="M331 171h-84l35-112a8 8 0 0115 0L331 171z" fill="#E24329"/>
+      </svg>
+      <div style="font-size:17px;font-weight:600;color:#f0f2f8">GitLab Agent</div>
+      <div style="font-size:12px;color:#4b5568;margin-top:5px">Sign in with your personal access token</div>
+    </div>
+    <div style="font-size:11px;color:#3d4460;font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">GitLab Access Token</div>
+    <input id="token-input" type="password" placeholder="glpat-xxxxxxxxxxxxxxxxxxxx"
+      style="width:100%;background:#0d0f18;border:1px solid #1e2130;border-radius:8px;padding:10px 12px;color:#d1d5db;font-family:'JetBrains Mono',monospace;font-size:13px;outline:none;margin-bottom:10px;box-sizing:border-box;transition:border-color .15s"
+      onfocus="this.style.borderColor='rgba(232,97,44,.5)'"
+      onblur="this.style.borderColor='#1e2130'"
+      onkeydown="if(event.key==='Enter') submitToken()"
+    />
+    <div id="token-err" style="display:none;font-size:11px;color:#f87171;background:rgba(248,113,113,.07);border:1px solid rgba(248,113,113,.2);border-radius:6px;padding:7px 10px;text-align:center;margin-bottom:10px"></div>
+    <button id="connect-btn" onclick="submitToken()"
+      style="width:100%;padding:11px;background:#e8612c;border:none;border-radius:8px;color:#fff;font-size:14px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif"
+      onmouseover="this.style.background='#d0521f'" onmouseout="this.style.background='#e8612c'">
+      Connect to GitLab
+    </button>
+    <div style="margin-top:14px;font-size:11px;color:#2a3048;text-align:center;line-height:1.7">
+      GitLab → User Settings → Access Tokens<br>
+      Create with <code style="color:#e8612c;background:#0d0f18;padding:1px 5px;border-radius:3px">api</code> scope · Token stays in your browser only
+    </div>
+  </div>
+</div>
+
+<div id="app">
+  <div id="hdr">
+    <div class="gl-logo">
+      <svg viewBox="0 0 380 380" fill="none">
+        <path d="M190 347l57-176H133L190 347z" fill="#E24329"/>
+        <path d="M190 347l-57-176H49L190 347z" fill="#FC6D26"/>
+        <path d="M49 171l-22 69a15 15 0 005 17L190 347 49 171z" fill="#FCA326"/>
+        <path d="M49 171h84L98 59a8 8 0 00-15 0L49 171z" fill="#E24329"/>
+        <path d="M190 347l57-176h84L190 347z" fill="#FC6D26"/>
+        <path d="M331 171l22 69a15 15 0 01-5 17L190 347l141-176z" fill="#FCA326"/>
+        <path d="M331 171h-84l35-112a8 8 0 0115 0L331 171z" fill="#E24329"/>
+      </svg>
+      <span id="hdr-title">GitLab Agent</span>
+      <span id="hdr-badge">HITL</span>
+    </div>
+    <div id="hdr-model">llama3.1:8b · Ollama</div>
+    <button onclick="logout()" title="Switch account" style="margin-left:8px;background:transparent;border:1px solid #1e2130;border-radius:6px;color:#3d4460;font-size:11px;padding:3px 9px;cursor:pointer;font-family:'Inter',sans-serif;transition:all .15s" onmouseover="this.style.borderColor='rgba(232,97,44,.4)';this.style.color='#e8612c'" onmouseout="this.style.borderColor='#1e2130';this.style.color='#3d4460'">⏏ Logout</button>
+  </div>
+
+  <div id="msgs"></div>
+
+  <div id="quickstart"></div>
+
+  <div id="input-area">
+    <div id="input-wrap">
+      <textarea id="msg-input" rows="1" placeholder="Ask anything — GitLab actions, git questions, code help…"></textarea>
+      <button id="send-btn" type="button" aria-label="Send message" title="Send message">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+      </button>
+    </div>
+    <div id="hint">Write ops need your approval · Read ops auto-run · General questions answered directly</div>
+  </div>
+
+  <div id="statusbar">
+    <span><span class="dot amber" id="dot-api"></span><span id="lbl-api">connecting…</span></span>
+    <span><span class="dot amber" id="dot-ollama"></span><span id="lbl-ollama">ollama…</span></span>
+    <span id="msg-count">0 messages</span>
+  </div>
+</div>
+
+<!-- HITL Approval Modal -->
+<div id="modal-overlay">
+  <div id="modal-box">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid #1e2130">
+      <span class="dot green" style="flex-shrink:0"></span>
+      <span style="font-size:10px;font-family:'JetBrains Mono',monospace;color:#4ade80;font-weight:500;letter-spacing:.05em">HUMAN IN THE LOOP — AWAITING APPROVAL</span>
+    </div>
+    <div style="text-align:center;font-size:28px;margin-bottom:8px" id="m-icon">⚡</div>
+    <div style="text-align:center;font-size:15px;font-weight:600;color:#f0f2f8;margin-bottom:4px" id="m-title">Confirm Action</div>
+    <div style="text-align:center;font-size:12px;color:#4b5568;margin-bottom:16px" id="m-subtitle">The agent wants to run this tool</div>
+    <div style="font-size:10px;color:#2e3348;font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Tool · Parameters</div>
+    <pre id="m-params" style="background:#0d0f18;border:1px solid #151826;border-radius:8px;padding:10px;font-size:11px;font-family:'JetBrains Mono',monospace;color:#8892a4;max-height:200px;overflow:auto;margin-bottom:16px;white-space:pre-wrap;word-break:break-all"></pre>
+    <div id="m-warn" style="display:none;font-size:12px;color:#f87171;background:rgba(248,113,113,.07);border:1px solid rgba(248,113,113,.2);border-radius:6px;padding:8px 12px;text-align:center;margin-bottom:14px">⚠ This action cannot be undone.</div>
+    <div id="m-permanent-row" style="display:none;background:#0d0f18;border:1px solid #1a1d2e;border-radius:8px;padding:10px 14px;margin-bottom:14px;display:none;align-items:center;gap:10px">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;width:100%">
+        <input type="checkbox" id="m-permanent-chk" style="width:16px;height:16px;cursor:pointer;accent-color:#dc2626">
+        <span style="font-size:12px;color:#f87171;font-weight:500">Permanently delete (cannot be recovered)</span>
+      </label>
+      <span style="font-size:11px;color:#4b5568">Unchecked = soft delete (recoverable from admin panel)</span>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button onclick="modalReject()" style="flex:1;padding:10px;background:#0d0f18;border:1px solid #1e2130;border-radius:8px;color:#6b7280;font-size:14px;cursor:pointer;font-family:'Inter',sans-serif;transition:background .12s" onmouseover="this.style.background='#151826'" onmouseout="this.style.background='#0d0f18'">✕ Reject</button>
+      <button id="m-ok" onclick="modalApprove()" style="flex:1;padding:10px;border:none;border-radius:8px;color:#fff;font-size:14px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif">✓ Approve</button>
+    </div>
+  </div>
+</div>
+
+<div id="select-overlay">
+  <div id="select-box">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid #1e2130">
+      <span class="dot amber" style="flex-shrink:0"></span>
+      <span style="font-size:10px;font-family:'JetBrains Mono',monospace;color:#f59e0b;font-weight:500;letter-spacing:.05em">PARAMETER RESOLUTION</span>
+    </div>
+    <div style="font-size:16px;font-weight:600;color:#f0f2f8;margin-bottom:4px" id="s-title">Choose a value</div>
+    <div style="font-size:12px;color:#6b7280;margin-bottom:8px" id="s-subtitle">Select a grounded option from GitLab.</div>
+    <div id="select-options"></div>
+    <div style="display:flex;gap:8px">
+      <button onclick="selectCancel()" style="flex:1;padding:10px;background:#0d0f18;border:1px solid #1e2130;border-radius:8px;color:#6b7280;font-size:14px;cursor:pointer;font-family:'Inter',sans-serif;transition:background .12s" onmouseover="this.style.background='#151826'" onmouseout="this.style.background='#0d0f18'">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════
+//  CONFIG
+// ════════════════════════════════════════════════
+const FASTAPI = window.location.origin;  // auto-detects correct LAN IP
+const OLLAMA  = window.location.origin;  // Ollama proxied via FastAPI /ollama/chat
+const MODEL   = "llama3.1:8b";
+
+// ════════════════════════════════════════════════
+//  PER-USER GITLAB TOKEN
+// ════════════════════════════════════════════════
+let USER_TOKEN = sessionStorage.getItem("gl_token") || "";
+
+async function submitToken() {
+  const btn = document.getElementById("connect-btn");
+  const val = (document.getElementById("token-input").value || "").trim();
+  const errEl = document.getElementById("token-err");
+  errEl.style.display = "none";
+  if (!val) { errEl.textContent = "Please enter a token."; errEl.style.display = "block"; return; }
+  btn.textContent = "Verifying…"; btn.disabled = true;
+  try {
+    const r = await fetch(`${FASTAPI}/auth/verify`, { headers: {"X-GitLab-Token": val} });
+    if (!r.ok) throw new Error("bad token");
+    const d = await r.json();
+    USER_TOKEN = val;
+    sessionStorage.setItem("gl_token", val);
+    document.getElementById("token-gate").style.display = "none";
+    document.getElementById("app").style.display = "flex";
+    document.getElementById("msgs").innerHTML = "";
+    msgCount = 0;
+    addMsg("bot",
+      `Hey **${d.name || d.username}**! I'm your GitLab Agent connected to your account.\n\nAsk me anything — list projects, create branches, open issues, trigger pipelines.\n\n🛡 **Write operations** always ask for your approval first.\n📦 **Bulk ops** — try: \`create repos test1,test2,test3\` · \`delete repos a,b,c\` · \`restore repos x,y,z\``,
+      '<span class="mode-badge badge-llm">🧠 LLM</span>'
+    );
+    msgCount = 0;
+    document.getElementById("msg-count").textContent = "0 messages";
+    checkStatus();
+    getGroundingContext().catch(() => {});
+  } catch(e) {
+    errEl.textContent = "Token invalid or server unreachable. Try again.";
+    errEl.style.display = "block";
+  } finally {
+    btn.textContent = "Connect to GitLab"; btn.disabled = false;
+  }
+}
+
+function logout() {
+  sessionStorage.removeItem("gl_token");
+  USER_TOKEN = "";
+  document.getElementById("app").style.display = "none";
+  document.getElementById("token-gate").style.display = "flex";
+  document.getElementById("token-input").value = "";
+  document.getElementById("token-err").style.display = "none";
+}
+
+// Hide app until authenticated
+document.getElementById("app").style.display = "none";
+// Auto-restore if token already in session
+if (USER_TOKEN) {
+  document.getElementById("token-gate").style.display = "none";
+  document.getElementById("app").style.display = "flex";
+  fetch(`${FASTAPI}/auth/verify`, { headers: {"X-GitLab-Token": USER_TOKEN} })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      if (!d) { logout(); return; }  // token expired — force re-login
+      document.getElementById("msgs").innerHTML = "";
+      msgCount = 0;
+      addMsg("bot",
+        `Hey **${d.name || d.username}**! I'm your GitLab Agent connected to your account.\n\nAsk me anything — list projects, create branches, open issues, trigger pipelines.\n\n🛡 **Write operations** always ask for your approval first.\n📦 **Bulk ops** — try: \`create repos test1,test2,test3\` · \`delete repos a,b,c\` · \`restore repos x,y,z\``,
+        '<span class="mode-badge badge-llm">🧠 LLM</span>'
+      );
+      msgCount = 0;
+      document.getElementById("msg-count").textContent = "0 messages";
+    })
+    .catch(logout);
+}
+
+const CHAT_SYSTEM_PROMPT = "You are GitLab Copilot. Answer clearly and concisely. If the user is asking for knowledge, explain directly without inventing live GitLab state.";
+const STRICT_TOOL_SYSTEM_PROMPT = `You are a strict tool-using GitLab agent.
+
+Rules:
+1. Never guess parameter values.
+2. If a parameter is missing or uncertain, use discovery data instead of inventing it.
+3. Prefer list/search tools before action tools.
+4. If multiple matches exist, ask for a selection instead of fabricating a choice.
+5. Do not fabricate project_id, namespace, branch, ref, source_branch, target_branch, or file_path.
+6. Use only values provided by the user or returned from live GitLab data.
+7. Keep responses short after tool results.
+
+BULK OPERATIONS — critical rules:
+- If the user names 2+ repos to CREATE (e.g. "create test1, test2, test3"), IMMEDIATELY call create_multiple_repositories with names="test1,test2,test3". Do NOT loop create_repository one by one.
+- If the user names 2+ repos to DELETE (e.g. "delete test1, test2, test3"), IMMEDIATELY call delete_multiple_repositories with project_ids="test1,test2,test3". Do NOT loop delete_repository one by one.
+- If the user names 2+ repos to RESTORE (e.g. "restore test1, test2, test3"), IMMEDIATELY call restore_multiple_projects with project_ids="test1,test2,test3". Do NOT loop restore_project one by one.
+- If the user says "create all" or gives a pattern like "test1 through test5", expand the list and call create_multiple_repositories with names="test1,test2,test3,test4,test5".
+- If the user says "delete all repos" or "delete everything", IMMEDIATELY call delete_all_repositories.
+- If the user says "restore all", call restore_all_projects.
+- If the user names exactly 1 repo, call the single-item tool (create_repository / delete_repository / restore_project).
+- NEVER ask the user to confirm which projects they named — trust the user's input and call the tool directly.
+- NEVER call list_projects before a bulk operation if the user already named the items explicitly.
+- NEVER loop single-item tools — always use the multi tool when 2+ items are named.
+
+Workflow:
+Understand the intent → choose the right tool → leave uncertain params blank rather than guessing → use grounded context when available → after tool results, summarize clearly.`;
+const CONTEXT_TTL_MS = 5 * 60 * 1000;   // 5 minutes
+const CONTEXT_REFRESH_BUFFER_MS = 30_000; // start bg refresh 30s before expiry
+const AUTO_SCROLL_THRESHOLD = 40;
+const DISCOVERY_TOOL_NAMES = new Set(["list_projects","search_projects","list_groups","list_branches","list_files","get_current_user","check_token"]);
+const contextCache = { data: null, expiresAt: 0 };
+const SEND_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>';
+const STOP_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+
+// ════════════════════════════════════════════════
+//  TOOL DEFINITIONS — sent to Ollama native tool call
+// ════════════════════════════════════════════════
+const TOOLS = [
+  // ── READ tools (auto-run, no approval needed) ──────────────────────────
+  {type:"function",function:{name:"list_projects",description:"List all GitLab projects/repositories the user has access to",parameters:{type:"object",properties:{},required:[]}}},
+  {type:"function",function:{name:"search_projects",description:"Search for GitLab projects by name",parameters:{type:"object",properties:{query:{type:"string"}},required:["query"]}}},
+  {type:"function",function:{name:"get_project_info",description:"Get detailed info and summary of a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"list_branches",description:"List all branches in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"list_all_files",description:"List all files in a GitLab project repository",parameters:{type:"object",properties:{project_id:{type:"string"},branch:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"get_file",description:"Get the contents of a file from a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},file_path:{type:"string"},branch:{type:"string"}},required:["project_id","file_path"]}}},
+  {type:"function",function:{name:"list_commits",description:"List recent commits in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},branch:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"get_commit",description:"Get details of a specific commit",parameters:{type:"object",properties:{project_id:{type:"string"},commit_sha:{type:"string"}},required:["project_id","commit_sha"]}}},
+  {type:"function",function:{name:"list_issues",description:"List issues in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},state:{type:"string",description:"opened or closed"}},required:["project_id"]}}},
+  {type:"function",function:{name:"list_merge_requests",description:"List merge requests in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},state:{type:"string",description:"opened, closed, or merged"}},required:["project_id"]}}},
+  {type:"function",function:{name:"list_pipelines",description:"List CI/CD pipelines in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"list_pipeline_jobs",description:"List jobs in a specific pipeline",parameters:{type:"object",properties:{project_id:{type:"string"},pipeline_id:{type:"string"}},required:["project_id","pipeline_id"]}}},
+  {type:"function",function:{name:"list_members",description:"List members of a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"list_labels",description:"List labels in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"list_milestones",description:"List milestones in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"list_tags",description:"List tags/releases in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"list_releases",description:"List releases in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"list_webhooks",description:"List webhooks configured on a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"list_snippets",description:"List snippets in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"list_deploy_keys",description:"List deploy keys for a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"get_current_user",description:"Get the currently authenticated GitLab user",parameters:{type:"object",properties:{},required:[]}}},
+  {type:"function",function:{name:"check_token",description:"Check if the GitLab access token is valid and see its scopes",parameters:{type:"object",properties:{},required:[]}}},
+  {type:"function",function:{name:"list_groups",description:"List all GitLab groups",parameters:{type:"object",properties:{},required:[]}}},
+  {type:"function",function:{name:"list_users",description:"List users on the GitLab instance",parameters:{type:"object",properties:{},required:[]}}},
+  
+  // ── WRITE tools (require HITL approval) ────────────────────────────────
+  {type:"function",function:{name:"create_branch",description:"Create a new branch in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},branch:{type:"string"},ref:{type:"string",description:"Source branch, defaults to main"}},required:["project_id","branch"]}}},
+  {type:"function",function:{name:"delete_branch",description:"Delete a branch from a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},branch:{type:"string"}},required:["project_id","branch"]}}},
+  {type:"function",function:{name:"protect_branch",description:"Protect a branch in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},branch:{type:"string"}},required:["project_id","branch"]}}},
+  {type:"function",function:{name:"create_issue",description:"Create a new issue in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},title:{type:"string"},description:{type:"string"}},required:["project_id","title"]}}},
+  {type:"function",function:{name:"close_issue",description:"Close an issue in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},issue_iid:{type:"integer"}},required:["project_id","issue_iid"]}}},
+  {type:"function",function:{name:"close_all_issues",description:"Close all open issues in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"add_issue_comment",description:"Add a comment to an issue",parameters:{type:"object",properties:{project_id:{type:"string"},issue_iid:{type:"integer"},comment:{type:"string"}},required:["project_id","issue_iid","comment"]}}},
+  {type:"function",function:{name:"create_merge_request",description:"Create a new merge request",parameters:{type:"object",properties:{project_id:{type:"string"},title:{type:"string"},source_branch:{type:"string"},target_branch:{type:"string"},description:{type:"string"}},required:["project_id","title","source_branch"]}}},
+  {type:"function",function:{name:"merge_merge_request",description:"Merge an open merge request",parameters:{type:"object",properties:{project_id:{type:"string"},mr_iid:{type:"integer"}},required:["project_id","mr_iid"]}}},
+  {type:"function",function:{name:"close_merge_request",description:"Close a merge request without merging",parameters:{type:"object",properties:{project_id:{type:"string"},mr_iid:{type:"integer"}},required:["project_id","mr_iid"]}}},
+  {type:"function",function:{name:"add_mr_comment",description:"Add a comment to a merge request",parameters:{type:"object",properties:{project_id:{type:"string"},mr_iid:{type:"integer"},comment:{type:"string"}},required:["project_id","mr_iid","comment"]}}},
+  {type:"function",function:{name:"create_file",description:"Create or update a file in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},file_path:{type:"string"},content:{type:"string"},commit_message:{type:"string"},branch:{type:"string"}},required:["project_id","file_path","content","commit_message"]}}},
+  {type:"function",function:{name:"delete_file",description:"Delete a file from a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},file_path:{type:"string"},commit_message:{type:"string"},branch:{type:"string"}},required:["project_id","file_path","commit_message"]}}},
+  {type:"function",function:{name:"rename_file",description:"Rename or move a file in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},old_path:{type:"string"},new_path:{type:"string"},branch:{type:"string"}},required:["project_id","old_path","new_path"]}}},
+  {type:"function",function:{name:"copy_file",description:"Copy a file to a new path in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},src_path:{type:"string"},dest_path:{type:"string"},branch:{type:"string"}},required:["project_id","src_path","dest_path"]}}},
+  {type:"function",function:{name:"push_files",description:"Push multiple files in a single commit",parameters:{type:"object",properties:{project_id:{type:"string"},branch:{type:"string"},commit_message:{type:"string"},files:{type:"array",items:{type:"object"}}},required:["project_id","branch","commit_message","files"]}}},
+  {type:"function",function:{name:"create_repository",description:"Create a new GitLab repository/project",parameters:{type:"object",properties:{name:{type:"string"},description:{type:"string"},visibility:{type:"string"},namespace:{type:"string"}},required:["name"]}}},
+  {type:"function",function:{name:"delete_repository",description:"Soft-delete a GitLab repository. Never set permanent=true unless the user EXPLICITLY says 'permanently' or 'hard delete'.",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"delete_all_repositories",description:"Soft-delete ALL GitLab repositories. Never set permanent=true unless the user EXPLICITLY says 'permanently' or 'hard delete'. Always omit permanent param unless told.",parameters:{type:"object",properties:{},required:[]}}},
+  {type:"function",function:{name:"delete_multiple_repositories",description:"Delete multiple specific repos at once. CALL THIS IMMEDIATELY when user names 2+ repos. Pass project_ids as comma-separated string e.g. 'test1,test2,test3'. Never ask for confirmation first.",parameters:{type:"object",properties:{project_ids:{type:"string",description:"Comma-separated project names or paths, e.g. test1,test2,test3"}},required:["project_ids"]}}},
+  {type:"function",function:{name:"fork_repository",description:"Fork an existing GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},namespace:{type:"string"},name:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"star_project",description:"Star a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"trigger_pipeline",description:"Trigger/run a CI/CD pipeline in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},ref:{type:"string"}},required:["project_id"]}}},
+  {type:"function",function:{name:"retry_pipeline",description:"Retry a failed pipeline",parameters:{type:"object",properties:{project_id:{type:"string"},pipeline_id:{type:"string"}},required:["project_id","pipeline_id"]}}},
+  {type:"function",function:{name:"cancel_pipeline",description:"Cancel a running pipeline",parameters:{type:"object",properties:{project_id:{type:"string"},pipeline_id:{type:"string"}},required:["project_id","pipeline_id"]}}},
+  {type:"function",function:{name:"add_member",description:"Add a member to a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},username:{type:"string"},access_level:{type:"integer",description:"10=Guest 20=Reporter 30=Developer 40=Maintainer 50=Owner"}},required:["project_id","username"]}}},
+  {type:"function",function:{name:"remove_member",description:"Remove a member from a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},username:{type:"string"}},required:["project_id","username"]}}},
+  {type:"function",function:{name:"create_label",description:"Create a label in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},name:{type:"string"},color:{type:"string"}},required:["project_id","name"]}}},
+  {type:"function",function:{name:"create_milestone",description:"Create a milestone in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},title:{type:"string"},description:{type:"string"},due_date:{type:"string"}},required:["project_id","title"]}}},
+  {type:"function",function:{name:"create_tag",description:"Create a tag in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},tag_name:{type:"string"},ref:{type:"string"}},required:["project_id","tag_name","ref"]}}},
+  {type:"function",function:{name:"create_release",description:"Create a release in a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},tag_name:{type:"string"},name:{type:"string"},description:{type:"string"}},required:["project_id","tag_name","name","description"]}}},
+  {type:"function",function:{name:"add_webhook",description:"Add a webhook to a GitLab project",parameters:{type:"object",properties:{project_id:{type:"string"},url:{type:"string"}},required:["project_id","url"]}}},
+  {type:"function",function:{name:"create_group",description:"Create a new GitLab group",parameters:{type:"object",properties:{name:{type:"string"},path:{type:"string"},description:{type:"string"}},required:["name","path"]}}},
+  {type:"function",function:{name:"list_deleted_projects",description:"List all soft-deleted projects that can be restored",parameters:{type:"object",properties:{},required:[]}}},
+  {type:"function",function:{name:"restore_project",description:"Restore a soft-deleted project before it is permanently removed",parameters:{type:"object",properties:{project_id:{type:"string",description:"Project name or ID to restore"}},required:["project_id"]}}},
+  {type:"function",function:{name:"restore_all_projects",description:"Restore ALL soft-deleted projects at once in a single operation",parameters:{type:"object",properties:{},required:[]}}},
+  {type:"function",function:{name:"restore_multiple_projects",description:"Restore multiple specific soft-deleted projects at once. CALL THIS IMMEDIATELY when user names 2+ repos to restore. project_ids = comma-separated names e.g. test1,test2,test3. Never loop one by one.",parameters:{type:"object",properties:{project_ids:{type:"string",description:"Comma-separated project names, e.g. test1,test2,test3"}},required:["project_ids"]}}},
+  {type:"function",function:{name:"create_multiple_repositories",description:"Create multiple GitLab repos at once. CALL THIS IMMEDIATELY when user names 2+ repos to create e.g. 'create test1,test2,test3' or 'create repos alpha,beta,gamma'. names=comma-separated e.g. test1,test2,test3. Never loop one by one.",parameters:{type:"object",properties:{names:{type:"string",description:"Comma-separated repo names e.g. test1,test2,test3"},description:{type:"string"},visibility:{type:"string",enum:["private","internal","public"]},namespace:{type:"string",description:"Group/namespace to create in"}},required:["names"]}}},
+];
+
+const WRITE_TOOLS = new Set([
+  "create_branch","delete_branch","protect_branch",
+  "create_issue","close_issue","close_all_issues","add_issue_comment",
+  "create_merge_request","merge_merge_request","close_merge_request","add_mr_comment",
+  "create_file","delete_file","rename_file","copy_file","push_files",
+  "create_repository","create_multiple_repositories",
+  "delete_repository","delete_all_repositories","delete_multiple_repositories","fork_repository","star_project",
+  "trigger_pipeline","retry_pipeline","cancel_pipeline",
+  "add_member","remove_member",
+  "create_label","create_milestone","create_tag","create_release","add_webhook","create_group",
+  "restore_project","restore_all_projects","restore_multiple_projects",
+]);
+const DANGER_TOOLS = new Set(["delete_file","delete_branch","delete_repository","delete_all_repositories","delete_multiple_repositories","close_all_issues"]);
+
+// Tools that take zero meaningful parameters — skip param resolution entirely.
+// These must never trigger the "Choose project_id" dialog.
+const NO_RESOLVE_TOOLS = new Set([
+  "restore_all_projects",
+  "delete_all_repositories",
+  "list_projects","list_deleted_projects","list_groups","list_users",
+  "get_current_user","check_token",
+]);
+
+const TOOL_META = {
+  list_projects:          {icon:"📋",label:"List Projects"},
+  search_projects:        {icon:"🔍",label:"Search Projects"},
+  get_project_info:       {icon:"📊",label:"Project Info"},
+  list_branches:          {icon:"🌿",label:"List Branches"},
+  list_all_files:         {icon:"📁",label:"List Files"},
+  get_file:               {icon:"📄",label:"Get File"},
+  list_commits:           {icon:"📜",label:"List Commits"},
+  get_commit:             {icon:"📜",label:"Get Commit"},
+  list_issues:            {icon:"🐛",label:"List Issues"},
+  list_merge_requests:    {icon:"🔀",label:"List MRs"},
+  list_pipelines:         {icon:"🚀",label:"List Pipelines"},
+  list_pipeline_jobs:     {icon:"⚙️",label:"Pipeline Jobs"},
+  list_members:           {icon:"👥",label:"List Members"},
+  list_labels:            {icon:"🏷️",label:"List Labels"},
+  list_milestones:        {icon:"🎯",label:"List Milestones"},
+  list_tags:              {icon:"🔖",label:"List Tags"},
+  list_releases:          {icon:"📦",label:"List Releases"},
+  list_webhooks:          {icon:"🔗",label:"List Webhooks"},
+  list_snippets:          {icon:"📋",label:"List Snippets"},
+  list_deploy_keys:       {icon:"🔑",label:"Deploy Keys"},
+  get_current_user:       {icon:"👤",label:"Current User"},
+  check_token:            {icon:"🔑",label:"Check Token"},
+  list_groups:            {icon:"🏢",label:"List Groups"},
+  list_users:             {icon:"👥",label:"List Users"},
+  create_branch:          {icon:"🌿",label:"Create Branch"},
+  delete_branch:          {icon:"🌿",label:"Delete Branch"},
+  protect_branch:         {icon:"🔒",label:"Protect Branch"},
+  create_issue:           {icon:"🐛",label:"Create Issue"},
+  close_issue:            {icon:"✅",label:"Close Issue"},
+  close_all_issues:       {icon:"✅",label:"Close All Issues"},
+  add_issue_comment:      {icon:"💬",label:"Comment on Issue"},
+  create_merge_request:   {icon:"🔀",label:"Create MR"},
+  merge_merge_request:    {icon:"✅",label:"Merge MR"},
+  close_merge_request:    {icon:"🔀",label:"Close MR"},
+  add_mr_comment:         {icon:"💬",label:"Comment on MR"},
+  create_file:            {icon:"📝",label:"Create/Update File"},
+  delete_file:            {icon:"🗑️",label:"Delete File"},
+  rename_file:            {icon:"✏️",label:"Rename File"},
+  copy_file:              {icon:"📋",label:"Copy File"},
+  push_files:             {icon:"📤",label:"Push Files"},
+  create_repository:      {icon:"📦",label:"Create Repository"},
+  delete_repository:      {icon:"💣",label:"Delete Repository"},
+  delete_all_repositories:{icon:"🔥",label:"Delete All Repos"},
+  delete_multiple_repositories:{icon:"🗑️",label:"Delete Multiple Repos"},
+  fork_repository:        {icon:"🍴",label:"Fork Repository"},
+  star_project:           {icon:"⭐",label:"Star Project"},
+  update_project:         {icon:"✏️",label:"Update Project"},
+  trigger_pipeline:       {icon:"🚀",label:"Trigger Pipeline"},
+  retry_pipeline:         {icon:"🔄",label:"Retry Pipeline"},
+  cancel_pipeline:        {icon:"⛔",label:"Cancel Pipeline"},
+  add_member:             {icon:"👤",label:"Add Member"},
+  remove_member:          {icon:"👤",label:"Remove Member"},
+  create_label:           {icon:"🏷️",label:"Create Label"},
+  create_milestone:       {icon:"🎯",label:"Create Milestone"},
+  create_tag:             {icon:"🔖",label:"Create Tag"},
+  create_release:         {icon:"📦",label:"Create Release"},
+  add_webhook:            {icon:"🔗",label:"Add Webhook"},
+  create_group:           {icon:"🏢",label:"Create Group"},
+  list_deleted_projects:  {icon:"🗂️",label:"List Deleted Projects"},
+  restore_project:        {icon:"♻️",label:"Restore Project"},
+  restore_all_projects:   {icon:"♻️",label:"Restore All Projects"},
+  restore_multiple_projects:{icon:"♻️",label:"Restore Multiple Projects"},
+  create_multiple_repositories:{icon:"📦",label:"Create Multiple Repos"},
+};
+
+const TOOL_INDEX = Object.fromEntries(TOOLS.map(tool => [tool.function.name, tool.function]));
+
+// ════════════════════════════════════════════════
+//  TOOL EXECUTOR — exact FastAPI route mapping
+// ════════════════════════════════════════════════
+async function executeTool(name, args, signal) {
+  const enc = s => encodeURIComponent(String(s));
+  const pid = args.project_id ? enc(args.project_id) : "";
+
+  async function handleResp(r) {
+    if (!r.ok) { const e = await r.json().catch(()=>({detail:r.statusText})); throw new Error(e.detail||r.statusText); }
+    return r.json().catch(()=>"Done.");
+  }
+  const _ah = {"Content-Type":"application/json","X-GitLab-Token":USER_TOKEN};
+  const get   = url => fetch(`${FASTAPI}${url}`,{signal,headers:{"X-GitLab-Token":USER_TOKEN}}).then(handleResp);
+  const post  = (url,b) => fetch(`${FASTAPI}${url}`,{method:"POST",  headers:_ah,body:JSON.stringify(b),signal}).then(handleResp);
+  const patch = (url,b) => fetch(`${FASTAPI}${url}`,{method:"PATCH", headers:_ah,body:JSON.stringify(b),signal}).then(handleResp);
+  const del   = (url,b) => fetch(`${FASTAPI}${url}`,{method:"DELETE",headers:_ah,body:b?JSON.stringify(b):undefined,signal}).then(handleResp);
+
+  const routes = {
+    // ── READ ────────────────────────────────────────────────────────────
+    list_projects:          () => get(`/projects`),
+    search_projects:        () => get(`/projects/search?query=${enc(args.query||"")}`),
+    get_project_info:       () => get(`/projects/${pid}/summary`),
+    list_branches:          () => get(`/projects/${pid}/branches`),
+    list_all_files:         () => get(`/projects/${pid}/files/all?branch=${enc(args.branch||"main")}`),
+    get_file:               () => get(`/projects/${pid}/files/content?file_path=${enc(args.file_path||"")}&ref=${enc(args.branch||"main")}`),
+    list_commits:           () => get(`/projects/${pid}/commits?branch=${enc(args.branch||"main")}&per_page=20`),
+    get_commit:             () => get(`/projects/${pid}/commits/${enc(args.commit_sha||"")}`),
+    list_issues:            () => get(`/projects/${pid}/issues?state=${enc(args.state||"opened")}`),
+    list_merge_requests:    () => get(`/projects/${pid}/merge-requests?state=${enc(args.state||"opened")}`),
+    list_pipelines:         () => get(`/projects/${pid}/pipelines`),
+    list_pipeline_jobs:     () => get(`/projects/${pid}/pipelines/${enc(args.pipeline_id||"")}/jobs`),
+    list_members:           () => get(`/projects/${pid}/members`),
+    list_labels:            () => get(`/projects/${pid}/labels`),
+    list_milestones:        () => get(`/projects/${pid}/milestones`),
+    list_tags:              () => get(`/projects/${pid}/tags`),
+    list_releases:          () => get(`/projects/${pid}/releases`),
+    list_webhooks:          () => get(`/projects/${pid}/webhooks`),
+    list_snippets:          () => get(`/projects/${pid}/snippets`),
+    list_deploy_keys:       () => get(`/projects/${pid}/deploy-keys`),
+    get_current_user:       () => get(`/user/me`),
+    check_token:            () => get(`/user/token`),
+    list_groups:            () => get(`/groups`),
+    list_users:             () => get(`/users`),
+
+    // ── WRITE ───────────────────────────────────────────────────────────
+    create_branch:          () => post(`/projects/${pid}/branches`,{branch:args.branch,ref:args.ref||"main"}),
+    delete_branch:          () => del(`/projects/${pid}/branches/${enc(args.branch)}`),
+    protect_branch:         () => post(`/projects/${pid}/branches/protect`,{branch:args.branch}),
+    create_issue:           () => post(`/projects/${pid}/issues`,{title:args.title,description:args.description||""}),
+    close_issue:            () => patch(`/projects/${pid}/issues/${args.issue_iid}`,{state:"close"}),
+    close_all_issues:       () => post(`/projects/${pid}/issues/close-all`,{}),
+    add_issue_comment:      () => post(`/projects/${pid}/issues/${args.issue_iid}/comments`,{comment:args.comment}),
+    create_merge_request:   () => post(`/projects/${pid}/merge-requests`,{title:args.title,source_branch:args.source_branch,target_branch:args.target_branch||"main",description:args.description||""}),
+    merge_merge_request:    () => post(`/projects/${pid}/merge-requests/${args.mr_iid}/merge`,{delete_source:false}),
+    close_merge_request:    () => patch(`/projects/${pid}/merge-requests/${args.mr_iid}`,{state_event:"close"}),
+    add_mr_comment:         () => post(`/projects/${pid}/merge-requests/${args.mr_iid}/comments`,{comment:args.comment}),
+    create_file:            () => post(`/projects/${pid}/files`,{file_path:args.file_path,content:args.content,commit_message:args.commit_message,branch:args.branch||"main"}),
+    delete_file:            () => del(`/projects/${pid}/files`,{file_path:args.file_path,commit_message:args.commit_message,branch:args.branch||"main"}),
+    rename_file:            () => post(`/projects/${pid}/files/rename`,{old_path:args.old_path,new_path:args.new_path,branch:args.branch||"main"}),
+    copy_file:              () => post(`/projects/${pid}/files/copy`,{src_path:args.src_path,dest_path:args.dest_path,branch:args.branch||"main"}),
+    push_files:             () => post(`/projects/${pid}/files/push`,{branch:args.branch||"main",commit_message:args.commit_message||"Push files",files:args.files||[]}),
+    create_repository:      () => post(`/projects`,{name:args.name,description:args.description||"",visibility:args.visibility||"private",namespace:args.namespace||undefined}),
+    create_multiple_repositories: () => post(`/projects/create-multiple`,{names:args.names||args.name||"",description:args.description||"",visibility:args.visibility||"private",namespace:args.namespace||undefined}),
+    delete_repository:      () => del(`/projects/${pid}?permanent=${args.permanent===true}`),
+    delete_all_repositories:() => del(`/projects?permanent=${args.permanent===true}`),
+    delete_multiple_repositories: () => post(`/projects/delete-multiple?permanent=${args.permanent===true}`,{project_ids:args.project_ids||""}),
+    fork_repository:        () => post(`/projects/${pid}/fork`,{namespace:args.namespace||undefined,name:args.name||undefined}),
+    star_project:           () => post(`/projects/${pid}/star`,{}),
+    trigger_pipeline:       () => post(`/projects/${pid}/pipelines`,{ref:args.ref||"main"}),
+    retry_pipeline:         () => post(`/projects/${pid}/pipelines/${enc(args.pipeline_id||"")}/retry`,{}),
+    cancel_pipeline:        () => post(`/projects/${pid}/pipelines/${enc(args.pipeline_id||"")}/cancel`,{}),
+    add_member:             () => post(`/projects/${pid}/members`,{username:args.username,access_level:args.access_level||30}),
+    remove_member:          () => del(`/projects/${pid}/members/${enc(args.username||"")}`),
+    create_label:           () => post(`/projects/${pid}/labels`,{name:args.name,color:args.color||"#428BCA"}),
+    create_milestone:       () => post(`/projects/${pid}/milestones`,{title:args.title,description:args.description||"",due_date:args.due_date||undefined}),
+    create_tag:             () => post(`/projects/${pid}/tags`,{tag_name:args.tag_name,ref:args.ref||"main"}),
+    create_release:         () => post(`/projects/${pid}/releases`,{tag_name:args.tag_name,name:args.name,description:args.description,ref:args.ref||"main"}),
+    add_webhook:            () => post(`/projects/${pid}/webhooks`,{url:args.url,push:true}),
+    create_group:           () => post(`/groups`,{name:args.name,path:args.path,description:args.description||""}),
+    list_deleted_projects:  () => get(`/projects/deleted`),
+    restore_project:        () => post(`/projects/${pid}/restore`,{}),
+    restore_all_projects:   () => post(`/projects/restore-all`,{}),
+    restore_multiple_projects: () => post(`/projects/restore-multiple`,{project_ids:args.project_ids||""}),  };
+
+  const fn = routes[name];
+  if (!fn) throw new Error(`Unknown tool: ${name}`);
+  return fn();
+}
+
+// ════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════
+let busy = false;
+let msgCount = 0;
+let conversation = []; // Ollama message history
+let activeRun = null;
+let userQueryHistory = [];
+let historyIndex = -1;
+let historyDraft = "";
+let suppressHistoryReset = false;
+
+// ════════════════════════════════════════════════
+//  MODAL — HITL approval
+// ════════════════════════════════════════════════
+let _modalResolve = null, _modalReject = null;
+let _selectResolve = null, _selectReject = null;
+
+function makeAbortError(message = "Stopped by user") {
+  return new DOMException(message, "AbortError");
+}
+
+function isAbortError(error) {
+  return error?.name === "AbortError";
+}
+
+function rejectPendingInteractions(error) {
+  document.getElementById("modal-overlay").classList.remove("open");
+  document.getElementById("select-overlay").classList.remove("open");
+  if (_modalReject) _modalReject(error);
+  if (_selectReject) _selectReject(error);
+  _modalResolve = null;
+  _modalReject = null;
+  _selectResolve = null;
+  _selectReject = null;
+}
+
+function stopActiveRun() {
+  if (!activeRun || activeRun.stopped) return;
+  activeRun.stopped = true;
+  if (activeRun.streamEl) activeRun.streamEl.stream("Stopping…");
+  rejectPendingInteractions(makeAbortError());
+  activeRun.controller.abort();
+}
+
+function shouldAutoScroll(el) {
+  return (el.scrollHeight - el.clientHeight - el.scrollTop) <= AUTO_SCROLL_THRESHOLD;
+}
+
+function scrollToBottom(el) {
+  el.scrollTop = el.scrollHeight;
+}
+
+function updatePrimaryButton() {
+  const btn = document.getElementById("send-btn");
+  btn.classList.toggle("stop-mode", busy);
+  btn.innerHTML = busy ? STOP_ICON : SEND_ICON;
+  btn.setAttribute("aria-label", busy ? "Stop current response" : "Send message");
+  btn.title = busy ? "Stop current response" : "Send message";
+}
+
+function finalizeStoppedRun(runCtx, streamEl, toolCards) {
+  if (runCtx.finalized) return;
+  runCtx.finalized = true;
+  const text = runCtx.partialText ? `${runCtx.partialText}\n\nStopped.` : "Stopped.";
+  streamEl.finalize(text, `<span class="mode-badge badge-stop">■ Stopped</span>`, toolCards);
+}
+
+function assertRunActive(runCtx) {
+  if (runCtx?.stopped || runCtx?.controller.signal.aborted) throw makeAbortError();
+}
+
+function setInputValue(value) {
+  const input = document.getElementById("msg-input");
+  suppressHistoryReset = true;
+  input.value = value;
+  autoResize();
+  const pos = input.value.length;
+  input.setSelectionRange(pos, pos);
+  suppressHistoryReset = false;
+}
+
+function rememberUserQuery(text) {
+  if (!text) return;
+  if (userQueryHistory[userQueryHistory.length - 1] !== text) userQueryHistory.push(text);
+  historyIndex = -1;
+  historyDraft = "";
+}
+
+function navigateUserHistory(direction) {
+  const input = document.getElementById("msg-input");
+  if (!userQueryHistory.length) return;
+
+  if (historyIndex === -1) historyDraft = input.value;
+
+  if (direction < 0) {
+    historyIndex = historyIndex === -1 ? userQueryHistory.length - 1 : Math.max(0, historyIndex - 1);
+    setInputValue(userQueryHistory[historyIndex]);
+    return;
+  }
+
+  if (historyIndex === -1) return;
+  const nextIndex = historyIndex + 1;
+  if (nextIndex >= userQueryHistory.length) {
+    historyIndex = -1;
+    setInputValue(historyDraft);
+    historyDraft = "";
+    return;
+  }
+  historyIndex = nextIndex;
+  setInputValue(userQueryHistory[historyIndex]);
+}
+
+function canNavigateHistory(input, direction) {
+  if (!input || input.selectionStart !== input.selectionEnd) return false;
+  if ((input.value || "").includes("\n")) return false;
+  if (direction < 0) return input.selectionStart === 0;
+  return input.selectionStart === input.value.length;
+}
+
+function showApprovalModal(toolName, args) {
+  return new Promise((resolve, reject) => {
+    _modalResolve = resolve;
+    _modalReject  = reject;
+    const meta = TOOL_META[toolName] || {icon:"⚡",label:toolName};
+    const isDanger = DANGER_TOOLS.has(toolName);
+    const isDeleteOp = toolName === "delete_repository" || toolName === "delete_all_repositories" || toolName === "delete_multiple_repositories";
+    const isRestoreOp = toolName === "restore_project" || toolName === "restore_all_projects" || toolName === "restore_multiple_projects";
+    const isCreateMulti = toolName === "create_multiple_repositories";
+    document.getElementById("m-icon").textContent = meta.icon;
+    document.getElementById("m-title").textContent = meta.label;
+    document.getElementById("m-subtitle").textContent = `Tool: ${toolName}`;
+    // Show args without permanent field (user chooses via checkbox)
+    const displayArgs = {...args};
+    delete displayArgs.permanent;
+    document.getElementById("m-params").textContent = JSON.stringify(displayArgs, null, 2);
+    document.getElementById("m-warn").style.display = isDanger ? "block" : "none";
+    // Show/hide permanent toggle (delete ops only)
+    const permRow = document.getElementById("m-permanent-row");
+    const permChk = document.getElementById("m-permanent-chk");
+    if (isDeleteOp) {
+      permRow.style.display = "flex";
+      permChk.checked = false; // always default to soft delete
+    } else {
+      permRow.style.display = "none";
+      permChk.checked = false;
+    }
+    const okBtn = document.getElementById("m-ok");
+    if (isDanger) {
+      okBtn.style.background = "#dc2626";
+      okBtn.textContent = "⚠ Approve (Danger)";
+    } else if (isRestoreOp) {
+      okBtn.style.background = "#16a34a";
+      okBtn.textContent = "♻ Approve Restore";
+    } else if (isCreateMulti) {
+      okBtn.style.background = "#2563eb";
+      okBtn.textContent = "📦 Approve Create";
+    } else {
+      okBtn.style.background = "#e8612c";
+      okBtn.textContent = "✓ Approve";
+    }
+    document.getElementById("modal-overlay").classList.add("open");
+  });
+}
+
+function modalApprove() {
+  document.getElementById("modal-overlay").classList.remove("open");
+  const permChk = document.getElementById("m-permanent-chk");
+  const permanent = permChk ? permChk.checked : false;
+  if (_modalResolve) { _modalResolve({approved: true, permanent}); _modalResolve = null; _modalReject = null; }
+}
+
+function modalReject() {
+  document.getElementById("modal-overlay").classList.remove("open");
+  document.getElementById("m-permanent-chk").checked = false;
+  if (_modalReject) { _modalReject(new Error("cancelled")); _modalReject = null; _modalResolve = null; }
+}
+
+function showSelectModal(paramName, options, subtitle) {
+  return new Promise((resolve, reject) => {
+    _selectResolve = resolve;
+    _selectReject = reject;
+    document.getElementById("s-title").textContent = `Choose ${paramName}`;
+    document.getElementById("s-subtitle").textContent = subtitle || "Select a grounded GitLab value.";
+    const wrap = document.getElementById("select-options");
+    wrap.innerHTML = "";
+
+    options.forEach(option => {
+      const btn = document.createElement("button");
+      btn.className = "select-option";
+      const meta = option.meta?.path || option.meta?.id || option.value;
+      btn.innerHTML = `<div>${esc(option.label || option.value)}</div><small>${esc(meta)}</small>`;
+      btn.onclick = () => {
+        document.getElementById("select-overlay").classList.remove("open");
+        if (_selectResolve) _selectResolve(option);
+        _selectResolve = null;
+        _selectReject = null;
+      };
+      wrap.appendChild(btn);
+    });
+
+    document.getElementById("select-overlay").classList.add("open");
+  });
+}
+
+function selectCancel() {
+  document.getElementById("select-overlay").classList.remove("open");
+  if (_selectReject) _selectReject(new Error("cancelled"));
+  _selectResolve = null;
+  _selectReject = null;
+}
+
+// Keyboard shortcut for modal
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && document.getElementById("modal-overlay").classList.contains("open")) modalReject();
+  if (e.key === "Escape" && document.getElementById("select-overlay").classList.contains("open")) selectCancel();
+  if (e.key === "Enter" && document.getElementById("modal-overlay").classList.contains("open")) modalApprove();
+});
+
+// ════════════════════════════════════════════════
+//  RENDERING
+// ════════════════════════════════════════════════
+function esc(s) {
+  return String(s||"")
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+    .replace(/`([^`\n]+)`/g,'<code>$1</code>')
+    .replace(/```[\w]*\n?([\s\S]*?)```/g,'<pre>$1</pre>')
+    .replace(/\n/g,"<br/>");
+}
+
+function addMsg(role, content, badge=null, toolCards=[]) {
+  msgCount++;
+  const msgsEl = document.getElementById("msgs");
+  // Hide quickstart on first user message
+  if (role === "user") document.getElementById("quickstart").style.display = "none";
+
+  const row = document.createElement("div");
+  row.className = `msg-row ${role}`;
+
+  const av = document.createElement("div");
+  av.className = `avatar ${role}`;
+  av.textContent = role === "user" ? "U" : "🤖";
+
+  const inner = document.createElement("div");
+  inner.className = "msg-inner";
+
+  if (badge && role === "bot") {
+    const br = document.createElement("div");
+    br.className = "badge-row";
+    br.innerHTML = badge;
+    inner.appendChild(br);
+  }
+
+  const bub = document.createElement("div");
+  bub.className = `bubble ${role}`;
+  bub.innerHTML = esc(content);
+  inner.appendChild(bub);
+
+  toolCards.forEach(tc => {
+    const card = document.createElement("div");
+    card.className = "tool-card";
+    const statusClass = tc.err ? "tool-status-err" : "tool-status-ok";
+    const statusText  = tc.err ? "✗ Error" : "✓ Done";
+    const resultText  = tc.err ? tc.err : (typeof tc.result === "object" ? JSON.stringify(tc.result, null, 2) : String(tc.result||""));
+    card.innerHTML = `<div class="tool-card-hdr"><span class="tool-name">${TOOL_META[tc.name]?.icon||"🔧"} ${tc.name}</span><span class="${statusClass}" style="margin-left:auto">${statusText}</span></div><div class="tool-result">${esc(resultText.slice(0,800))}${resultText.length>800?"…":""}</div>`;
+    inner.appendChild(card);
+  });
+
+  row.appendChild(av);
+  row.appendChild(inner);
+  msgsEl.appendChild(row);
+  scrollToBottom(msgsEl);
+  document.getElementById("msg-count").textContent = `${msgCount} messages`;
+  return {row, bub, inner};
+}
+
+function addStreamMsg() {
+  msgCount++;
+  const msgsEl = document.getElementById("msgs");
+  const row = document.createElement("div");
+  row.className = "msg-row bot";
+  const av = document.createElement("div");
+  av.className = "avatar bot";
+  av.textContent = "🤖";
+  const inner = document.createElement("div");
+  inner.className = "msg-inner";
+  const bub = document.createElement("div");
+  bub.className = "bubble bot";
+  bub.innerHTML = '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>';
+  inner.appendChild(bub);
+  row.appendChild(av); row.appendChild(inner);
+  msgsEl.appendChild(row);
+  scrollToBottom(msgsEl);
+
+  return {
+    stream(text) {
+      const follow = shouldAutoScroll(msgsEl);
+      bub.innerHTML = esc(text) + '<span class="cursor">▌</span>';
+      if (follow) scrollToBottom(msgsEl);
+    },
+    finalize(text, badge=null, toolCards=[]) {
+      const follow = shouldAutoScroll(msgsEl);
+      // Add badge
+      if (badge) {
+        const br = document.createElement("div");
+        br.className = "badge-row";
+        br.innerHTML = badge;
+        inner.insertBefore(br, bub);
+      }
+      bub.innerHTML = esc(text||"Done.");
+      toolCards.forEach(tc => {
+        const card = document.createElement("div");
+        card.className = "tool-card";
+        const statusClass = tc.err ? "tool-status-err" : "tool-status-ok";
+        const statusText  = tc.err ? "✗ Error" : "✓ Done";
+        const resultText  = tc.err ? tc.err : (typeof tc.result === "object" ? JSON.stringify(tc.result, null, 2) : String(tc.result||""));
+        card.innerHTML = `<div class="tool-card-hdr"><span class="tool-name">${TOOL_META[tc.name]?.icon||"🔧"} ${tc.name}</span><span class="${statusClass}" style="margin-left:auto">${statusText}</span></div><div class="tool-result">${esc(resultText.slice(0,800))}${resultText.length>800?"…":""}</div>`;
+        inner.appendChild(card);
+      });
+      if (follow) scrollToBottom(msgsEl);
+      document.getElementById("msg-count").textContent = `${msgCount} messages`;
+    }
+  };
+}
+
+// ════════════════════════════════════════════════
+//  OLLAMA — non-streaming call (returns full message + tool_calls)
+// ════════════════════════════════════════════════
+async function ollamaChat(messages, tools = TOOLS, signal) {
+  const r = await fetch(`${OLLAMA}/ollama/chat`, {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    signal,
+    body: JSON.stringify({
+      model: MODEL,
+      messages,
+      tools,
+      stream: false,
+      keep_alive: -1,
+      options: { temperature: 0.2, num_predict: 1024, num_ctx: 2048 }
+    })
+  });
+  if (!r.ok) throw new Error(`Ollama ${r.status}: ${r.statusText}`);
+  const data = await r.json();
+  return data.message; // { role, content, tool_calls? }
+}
+
+// Streaming version — for pure text answers (no tools)
+async function ollamaChatStream(messages, onToken, signal) {
+  const r = await fetch(`${OLLAMA}/ollama/chat`, {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    signal,
+    body: JSON.stringify({
+      model: MODEL,
+      messages,
+      stream: true,
+      keep_alive: -1,
+      options: { temperature: 0.3, num_predict: 1024, num_ctx: 2048 }
+    })
+  });
+  if (!r.ok) throw new Error(`Ollama ${r.status}: ${r.statusText}`);
+  const reader = r.body.getReader();
+  if (signal) {
+    signal.addEventListener("abort", () => { reader.cancel().catch(() => {}); }, { once: true });
+  }
+  const dec = new TextDecoder();
+  let full = "", buf = "";
+  while (true) {
+    let chunk;
+    try {
+      chunk = await reader.read();
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) throw makeAbortError();
+      throw error;
+    }
+    const {done, value} = chunk;
+    if (done) break;
+    buf += dec.decode(value, {stream: true});
+    const lines = buf.split("\n"); buf = lines.pop();
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      try {
+        const d = JSON.parse(line);
+        const tok = d.message?.content || "";
+        if (tok) { full += tok; onToken(full); }
+      } catch(_) {}
+    }
+  }
+  return full;
+}
+
+// Streaming version — with tools support (used in agent loop)
+// Streams tokens to the UI in real-time AND returns the full assembled message
+// including any tool_calls once the stream is done.
+async function ollamaChatStreamFull(messages, tools, onToken, signal) {
+  onToken?.("…"); // instant feedback while the HTTP request is in-flight
+  const r = await fetch(`${OLLAMA}/ollama/chat`, {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    signal,
+    body: JSON.stringify({
+      model: MODEL,
+      messages,
+      tools,
+      stream: true,
+      keep_alive: -1,
+      options: { temperature: 0.2, num_predict: 1024, num_ctx: 2048 }
+    })
+  });
+  if (!r.ok) throw new Error(`Ollama ${r.status}: ${r.statusText}`);
+  const reader = r.body.getReader();
+  if (signal) {
+    signal.addEventListener("abort", () => { reader.cancel().catch(() => {}); }, { once: true });
+  }
+  const dec = new TextDecoder();
+  let fullContent = "", buf = "";
+  let toolCalls = null;
+
+  while (true) {
+    let chunk;
+    try {
+      chunk = await reader.read();
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) throw makeAbortError();
+      throw error;
+    }
+    const {done, value} = chunk;
+    if (done) break;
+    buf += dec.decode(value, {stream: true});
+    const lines = buf.split("\n"); buf = lines.pop();
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      try {
+        const d = JSON.parse(line);
+        const tok = d.message?.content || "";
+        if (tok) {
+          fullContent += tok;
+          if (onToken) onToken(fullContent);
+        }
+        // Tool calls may appear in any chunk — keep the latest non-empty set
+        if (d.message?.tool_calls?.length) {
+          toolCalls = d.message.tool_calls;
+        }
+      } catch(_) {}
+    }
+  }
+
+  return {
+    role: "assistant",
+    content: fullContent,
+    ...(toolCalls ? { tool_calls: toolCalls } : {})
+  };
+}
+
+function tokenize(text) {
+  return Array.from(new Set(String(text || "").toLowerCase().split(/[^a-z0-9_./-]+/).filter(token => token.length > 2)));
+}
+
+function getRelevantTools(userText) {
+  const tokens = tokenize(userText);
+  if (!tokens.length) return TOOLS;
+
+  const scored = TOOLS.map(tool => {
+    const fn = tool.function;
+    const haystack = [
+      fn.name,
+      fn.description || "",
+      ...Object.keys(fn.parameters?.properties || {}),
+    ].join(" ").toLowerCase();
+    let score = DISCOVERY_TOOL_NAMES.has(fn.name) ? 1 : 0;
+    for (const token of tokens) {
+      if (haystack.includes(token)) score += 2;
+      if (fn.name.includes(token)) score += 3;
+    }
+    return { tool, score };
+  }).filter(item => item.score > 0);
+
+  if (!scored.length) return TOOLS;
+  const selected = scored.sort((a, b) => b.score - a.score).slice(0, 12).map(item => item.tool);
+  for (const tool of TOOLS) {
+    if (DISCOVERY_TOOL_NAMES.has(tool.function.name) && !selected.includes(tool)) selected.push(tool);
+  }
+  return selected;
+}
+
+let _contextRefreshing = false;
+
+function _refreshGroundingContextBackground() {
+  if (_contextRefreshing) return;
+  _contextRefreshing = true;
+  Promise.all([
+    executeTool("list_projects", {}).catch(() => null),
+    executeTool("list_groups",   {}).catch(() => null),
+  ]).then(([projects, groups]) => {
+    contextCache.data = {
+      projects: Array.isArray(projects) ? projects : (contextCache.data?.projects || []),
+      groups:   Array.isArray(groups)   ? groups   : (contextCache.data?.groups   || []),
+    };
+    contextCache.expiresAt = Date.now() + CONTEXT_TTL_MS;
+  }).catch(() => {}).finally(() => { _contextRefreshing = false; });
+}
+
+async function getGroundingContext(force = false, signal) {
+  const now = Date.now();
+  const hasCache = contextCache.data && contextCache.expiresAt > 0;
+
+  // If near expiry (but not force), serve stale and refresh in background
+  if (!force && hasCache && contextCache.expiresAt - now < CONTEXT_REFRESH_BUFFER_MS) {
+    _refreshGroundingContextBackground();
+    return contextCache.data;
+  }
+
+  // Fresh or unexpired cache
+  if (!force && hasCache && contextCache.expiresAt > now) return contextCache.data;
+
+  // Cold fetch (first load or force)
+  const [projects, groups] = await Promise.all([
+    executeTool("list_projects", {}, signal).catch(error => isAbortError(error) ? Promise.reject(error) : []),
+    executeTool("list_groups",   {}, signal).catch(error => isAbortError(error) ? Promise.reject(error) : []),
+  ]);
+
+  contextCache.data = {
+    projects: Array.isArray(projects) ? projects : [],
+    groups:   Array.isArray(groups)   ? groups   : [],
+  };
+  contextCache.expiresAt = now + CONTEXT_TTL_MS;
+  return contextCache.data;
+}
+
+function buildToolSystemPrompt(context) {
+  const projectSummary = (context.projects || []).slice(0, 12).map(project => `${project.path} [id=${project.id}]`).join("\n") || "None loaded";
+  const groupSummary = (context.groups || []).slice(0, 12).map(group => group.full_path || group.path || group.id).join("\n") || "None loaded";
+  return `${STRICT_TOOL_SYSTEM_PROMPT}\n\nGrounded context already loaded:\nProjects:\n${projectSummary}\n\nGroups:\n${groupSummary}`;
+}
+
+async function buildModelMessages(useTools, signal) {
+  if (!useTools) return [{role:"system", content: CHAT_SYSTEM_PROMPT}, ...conversation];
+  const context = await getGroundingContext(false, signal);
+  return [{role:"system", content: buildToolSystemPrompt(context)}, ...conversation];
+}
+
+function getToolSchema(name) {
+  return TOOL_INDEX[name]?.parameters || { properties: {}, required: [] };
+}
+
+async function resolveToolArguments(toolName, args, userText, streamEl, toolCards, signal) {
+  const schema = getToolSchema(toolName);
+
+  // Fix 5: pre-fill unambiguous params from the grounding context cache
+  // This cuts resolve round-trips when the answer is already obvious
+  const ctx = contextCache.data || {};
+  let resolvedArgs = { ...(args || {}) };
+
+  if (!resolvedArgs.project_id && ctx.projects?.length === 1) {
+    resolvedArgs.project_id = ctx.projects[0].path;
+  }
+  if (!resolvedArgs.namespace && ctx.groups?.length === 1) {
+    resolvedArgs.namespace = ctx.groups[0].full_path || ctx.groups[0].path;
+  }
+
+  for (let i = 0; i < 8; i++) {
+    const r = await fetch(`${FASTAPI}/agent/resolve-params`, {
+      method: "POST",
+      headers: {"Content-Type":"application/json","X-GitLab-Token":USER_TOKEN},
+      signal,
+      body: JSON.stringify({
+        tool: toolName,
+        params: resolvedArgs,
+        required_params: schema.required || [],
+        available_params: Object.keys(schema.properties || {}),
+        user_query: userText,
+      })
+    });
+
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || r.statusText);
+    if (data.type === "ready") return data.params || resolvedArgs;
+
+    const options = Array.isArray(data.options) ? data.options : [];
+    if (!options.length) throw new Error(data.message || `Unable to resolve ${data.param}`);
+
+    if (options.length === 1) {
+      resolvedArgs[data.param] = options[0].value;
+      toolCards.push({name: data.discovery_tool || toolName, result: `${data.param}: ${options[0].label}`, err: null});
+      continue;
+    }
+
+    streamEl.stream(data.message || `Select ${data.param} to continue…`);
+    const choice = await showSelectModal(data.param, options, data.message || "Select a grounded GitLab value.");
+    resolvedArgs[data.param] = choice.value;
+    toolCards.push({name: data.discovery_tool || toolName, result: `${data.param}: ${choice.label}`, err: null});
+  }
+
+  throw new Error(`Resolution loop exceeded safety limit for ${toolName}`);
+}
+
+// ════════════════════════════════════════════════
+//  INTENT CLASSIFIER
+//  Regex for clear cases (0ms), LLM only for ambiguous ones (~1-2s saved)
+// ════════════════════════════════════════════════
+const _TOOL_RE = /\b(list|show|get|fetch|create|make|new|add|delete|remove|rm|update|edit|push|merge|fork|restore|trigger|cancel|retry|protect|star|clone|rename|copy|archive|transfer|invite|kick|approve|close|reopen|lock|unlock)\b|\b(project|repo|repository|branch|pipeline|issue|label|tag|release|member|hook|webhook|commit|file|group|namespace|snippet|milestone|mr|merge.?request|who am i|my (projects|repos|groups|issues)|check (my )?token)\b/i;
+const _CHAT_RE = /^(hi|hey|hello|thanks|thank you|ok|okay|sure|great|yes|no|bye)\b|^(what is|what are|explain|how (does|do|can|to)|tell me|describe|why |difference between|when (should|do|does)|can you (help|do|perform|show)|what can you)\b/i;
+
+async function needsTools(userText, signal) {
+  const t = userText.trim();
+
+  // Clear CHAT signal with no tool keywords → instant false
+  if (_CHAT_RE.test(t) && !_TOOL_RE.test(t)) return false;
+
+  // Clear TOOL signal with no chat preamble → instant true
+  if (_TOOL_RE.test(t) && !_CHAT_RE.test(t)) return true;
+
+  // Ambiguous — fall back to LLM (single-token classify)
+  const classifyPrompt = `Classify this message. Reply with one word only: TOOL or CHAT.
+
+TOOL = the user wants to interact with a live GitLab server right now (list projects, show branches, create/delete something, trigger a pipeline, check token, etc.)
+CHAT = everything else: greetings, questions about git/programming concepts, asking what something is, casual conversation, asking about capabilities
+
+Message: "${t.replace(/"/g, '\\"')}"
+
+Reply TOOL or CHAT:`;
+
+  try {
+    const r = await fetch(`${OLLAMA}/ollama/chat`, {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      signal,
+      body: JSON.stringify({
+        model: MODEL,
+        messages: [{role:"user", content: classifyPrompt}],
+        stream: false, keep_alive: -1, options: {temperature: 0, num_predict: 3, num_ctx: 512}
+      })
+    });
+    const d = await r.json();
+    const reply = (d.message?.content || "").trim().toUpperCase();
+    return reply.startsWith("TOOL");
+  } catch(error) {
+    if (isAbortError(error) || signal?.aborted) throw makeAbortError();
+    return _TOOL_RE.test(t); // best-effort fallback
+  }
+}
+
+// ════════════════════════════════════════════════
+//  MAIN AGENT LOOP
+// ════════════════════════════════════════════════
+async function runAgent(userText, runCtx) {
+  conversation.push({role: "user", content: userText});
+  const streamEl = addStreamMsg();
+  runCtx.streamEl = streamEl;
+  const toolCards = [];
+  try {
+    // ── Classify intent + warm context cache in parallel ──
+    streamEl.stream("…");
+    const [useTools] = await Promise.all([
+      needsTools(userText, runCtx.controller.signal),
+      getGroundingContext(true, runCtx.controller.signal).catch(error => isAbortError(error) ? Promise.reject(error) : undefined),
+    ]);
+    assertRunActive(runCtx);
+
+    // ── Plain chat / knowledge answer — no tools sent ──
+    if (!useTools) {
+      let full = "";
+      try {
+        full = await ollamaChatStream(await buildModelMessages(false, runCtx.controller.signal), t => {
+          runCtx.partialText = t;
+          streamEl.stream(t);
+        }, runCtx.controller.signal);
+      } catch(e) {
+        if (isAbortError(e) || runCtx.stopped) throw e;
+        streamEl.finalize(`**Error:** ${e.message}`); return;
+      }
+      conversation.push({role: "assistant", content: full});
+      runCtx.finalized = true;
+      streamEl.finalize(full, `<span class="mode-badge badge-llm">🧠 LLM Knowledge</span>`);
+      return;
+    }
+
+    // ── GitLab action — tool-calling loop ──
+    const MAX_LOOPS = 6;
+    const activeTools = getRelevantTools(userText);
+
+    // Build the full message list once (system prompt + conversation history).
+    // After each tool result we append to this array directly instead of
+    // re-calling buildModelMessages() (which re-awaits getGroundingContext).
+    let modelMessages;
+    try {
+      modelMessages = await buildModelMessages(true, runCtx.controller.signal);
+    } catch(e) {
+      if (isAbortError(e) || runCtx.stopped) throw e;
+      streamEl.finalize(`**Error building context:** ${e.message}`); return;
+    }
+
+    for (let i = 0; i < MAX_LOOPS; i++) {
+      assertRunActive(runCtx);
+      let msg;
+      try {
+        msg = await ollamaChatStreamFull(
+          modelMessages,
+          activeTools,
+          t => { runCtx.partialText = t; streamEl.stream(t); },
+          runCtx.controller.signal
+        );
+      } catch(e) {
+        if (isAbortError(e) || runCtx.stopped) throw e;
+        streamEl.finalize(`**Error reaching Ollama:** ${e.message}`); return;
+      }
+
+      // Pure text answer (no tool calls)
+      if (!msg.tool_calls || msg.tool_calls.length === 0) {
+        const text = msg.content || "";
+        const badge = toolCards.length > 0
+          ? `<span class="mode-badge badge-tool">🔧 Used ${toolCards.length} tool${toolCards.length>1?"s":""}</span>`
+          : `<span class="mode-badge badge-llm">🧠 LLM Knowledge</span>`;
+        conversation.push({role: "assistant", content: text});
+        runCtx.finalized = true;
+        streamEl.finalize(text, badge, toolCards);
+        return;
+      }
+
+      // Tool calls requested — push assistant turn into both arrays
+      conversation.push(msg);
+      modelMessages.push(msg);
+
+      for (const tc of msg.tool_calls) {
+        assertRunActive(runCtx);
+        const toolName = tc.function.name;
+        let toolArgs = {};
+        try { toolArgs = typeof tc.function.arguments === "string" ? JSON.parse(tc.function.arguments) : (tc.function.arguments || {}); } catch(_) {}
+
+        try {
+          // Skip param resolution for tools that take no meaningful parameters
+          if (!NO_RESOLVE_TOOLS.has(toolName)) {
+            toolArgs = await resolveToolArguments(toolName, toolArgs, userText, streamEl, toolCards, runCtx.controller.signal);
+          }
+        } catch(e) {
+          if (isAbortError(e) || runCtx.stopped) throw e;
+          toolCards.push({name: toolName, result: null, err: e.message});
+          const errTurn = {role: "tool", content: `Error: ${e.message}`, tool_call_id: tc.id || toolName};
+          conversation.push(errTurn); modelMessages.push(errTurn);
+          streamEl.finalize(`**Parameter resolution failed:** ${e.message}`, `<span class="mode-badge badge-hitl">🛡 Param Resolution</span>`, toolCards);
+          return;
+        }
+
+        // HITL — ask for approval on write operations
+        if (WRITE_TOOLS.has(toolName)) {
+          streamEl.stream(`Waiting for your approval to run **${TOOL_META[toolName]?.label || toolName}**…`);
+          try {
+            const approvalResult = await showApprovalModal(toolName, toolArgs);
+            // If delete op, override permanent with user's checkbox choice
+            if (toolName === "delete_repository" || toolName === "delete_all_repositories" || toolName === "delete_multiple_repositories") {
+              toolArgs.permanent = approvalResult.permanent === true;
+            }
+          } catch(e) {
+            if (isAbortError(e) || runCtx.stopped) throw e;
+            toolCards.push({name: toolName, result: null, err: "Rejected by user"});
+            const rejTurn = {role: "tool", content: "User rejected this action.", tool_call_id: tc.id || toolName};
+            conversation.push(rejTurn); modelMessages.push(rejTurn);
+            streamEl.finalize(
+              "Action was rejected. Let me know if you'd like to try something else.",
+              `<span class="mode-badge badge-hitl">🛡 HITL — Rejected</span>`,
+              toolCards
+            );
+            return;
+          }
+        }
+
+        // Execute tool
+        streamEl.stream(`Running **${TOOL_META[toolName]?.label || toolName}**…`);
+        try {
+          const result = await executeTool(toolName, toolArgs, runCtx.controller.signal);
+          toolCards.push({name: toolName, result, err: null});
+          const resultStr = typeof result === "object" ? JSON.stringify(result) : String(result||"");
+          const toolTurn = {role: "tool", content: resultStr.slice(0, 4000), tool_call_id: tc.id || toolName};
+          conversation.push(toolTurn); modelMessages.push(toolTurn);
+        } catch(e) {
+          if (isAbortError(e) || runCtx.stopped) throw e;
+          const err = e.message;
+          toolCards.push({name: toolName, result: null, err});
+          const errTurn = {role: "tool", content: `Error: ${err}`, tool_call_id: tc.id || toolName};
+          conversation.push(errTurn); modelMessages.push(errTurn);
+        }
+      }
+    }
+
+    streamEl.finalize("Reached max reasoning steps. Please try rephrasing your request.", null, toolCards);
+  } catch (e) {
+    if (isAbortError(e) || runCtx.stopped) {
+      finalizeStoppedRun(runCtx, streamEl, toolCards);
+      return;
+    }
+    throw e;
+  }
+}
+
+// ════════════════════════════════════════════════
+//  SEND
+// ════════════════════════════════════════════════
+async function send(txt) {
+  const input = document.getElementById("msg-input");
+  const text = (txt || input.value).trim();
+  if (!text || busy) return;
+  rememberUserQuery(text);
+  input.value = "";
+  autoResize();
+  busy = true;
+  setBusy(true);
+  addMsg("user", text);
+  const runCtx = {
+    controller: new AbortController(),
+    stopped: false,
+    finalized: false,
+    partialText: "",
+    streamEl: null,
+  };
+  activeRun = runCtx;
+  try {
+    await runAgent(text, runCtx);
+  } finally {
+    if (activeRun === runCtx) activeRun = null;
+    busy = false;
+    setBusy(false);
+  }
+}
+
+function setBusy(val) {
+  document.getElementById("msg-input").disabled = val;
+  updatePrimaryButton();
+}
+
+// ════════════════════════════════════════════════
+//  INPUT AUTO-RESIZE + KEYBOARD
+// ════════════════════════════════════════════════
+function autoResize() {
+  const ta = document.getElementById("msg-input");
+  ta.style.height = "auto";
+  ta.style.height = Math.min(ta.scrollHeight, 120) + "px";
+}
+
+document.getElementById("msg-input").addEventListener("input", () => {
+  autoResize();
+  if (!suppressHistoryReset) {
+    historyIndex = -1;
+    historyDraft = "";
+  }
+});
+document.getElementById("msg-input").addEventListener("keydown", e => {
+  const input = e.currentTarget;
+  if (!e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (e.key === "ArrowUp" && canNavigateHistory(input, -1)) {
+      e.preventDefault();
+      navigateUserHistory(-1);
+      return;
+    }
+    if (e.key === "ArrowDown" && canNavigateHistory(input, 1)) {
+      e.preventDefault();
+      navigateUserHistory(1);
+      return;
+    }
+  }
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+document.getElementById("send-btn").addEventListener("click", () => {
+  if (busy) stopActiveRun();
+  else send();
+});
+
+// ════════════════════════════════════════════════
+//  STATUS CHECK
+// ════════════════════════════════════════════════
+function setDot(id, lblId, state, label) {
+  const el = document.getElementById(id);
+  el.className = `dot ${state === "ok" ? "green" : state === "err" ? "red" : "amber"}`;
+  document.getElementById(lblId).textContent = label;
+}
+
+async function checkStatus() {
+  try {
+    const r = await fetch(`${FASTAPI}/health`);
+    const d = await r.json().catch(()=>({}));
+    setDot("dot-api","lbl-api","ok","API online");
+    setDot("dot-ollama","lbl-ollama", d.ollama_up?"ok":"err", d.ollama_up?"Ollama ready":"Ollama offline");
+  } catch(_) {
+    setDot("dot-api","lbl-api","err","API offline");
+    setDot("dot-ollama","lbl-ollama","err","Ollama offline");
+  }
+}
+checkStatus();
+getGroundingContext().catch(() => {});  // prefetch project/group context on load
+updatePrimaryButton();
+
+// ════════════════════════════════════════════════
+//  QUICK PILLS
+// ════════════════════════════════════════════════
+const PILLS = [
+  "List my projects", "Who am I", "List my groups",
+  "List branches in <project>", "List open issues in <project>",
+  "List pipelines in <project>", "List members in <project>",
+  "List tags in <project>", "List releases in <project>",
+  "Create branch feature-x in <project>", "Trigger pipeline in <project>",
+  "Create issue Fix bug in <project>", "Add comment to issue #1 in <project>",
+  "Merge MR #1 in <project>", "List labels in <project>",
+  "List deleted projects", "Restore repos test1,test2,test3",
+  "Create repos test1,test2,test3", "Delete repos test1,test2,test3",
+  "Restore all deleted projects",
+];
+const qs = document.getElementById("quickstart");
+PILLS.forEach(p => {
+  const btn = document.createElement("button");
+  btn.className = "pill"; btn.textContent = p;
+  btn.onclick = () => { document.getElementById("msg-input").value = p; document.getElementById("msg-input").focus(); };
+  qs.appendChild(btn);
+});
+
+// ════════════════════════════════════════════════
+//  WELCOME MESSAGE
+// ════════════════════════════════════════════════
+addMsg("bot", "Hey! I'm your **GitLab Agent** powered by `llama3.1:8b`.\n\nJust talk to me naturally — I'll figure out whether to call a GitLab tool or answer from my own knowledge.\n\n🔧 **GitLab actions** → I call your FastAPI MCP and show you the results.\n🛡 **Write operations** → I pause and ask for your approval first.\n📦 **Bulk ops** → `create repos test1,test2,test3` · `delete repos a,b,c` · `restore repos x,y,z`\n🧠 **General questions** → I answer directly without any tools.",
+  `<span class="mode-badge badge-llm">🧠 LLM Knowledge</span>`);
+msgCount = 0;
+document.getElementById("msg-count").textContent = "0 messages";
+</script>
+</body>
+</html>
